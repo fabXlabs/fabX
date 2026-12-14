@@ -1,12 +1,14 @@
-import type { ColumnDef } from '@tanstack/table-core';
+import { createColumnHelper, renderComponent } from '@tanstack/svelte-table';
 import type { AugmentedDevice } from '#lib/api/model/device.js';
-import { renderComponent } from '#lib/components/ui/data-table/index.js';
 import AttachedToolsList from './AttachedToolsList.svelte';
 import DeviceImage from './DeviceImage.svelte';
 import DeviceConnectionStatus from './DeviceConnectionStatus.svelte';
 import AttachedInputsList from './AttachedInputsList.svelte';
+import type { DataTableFeatures } from '#lib/components/DataTableFeatures.ts';
 
-export const columns: ColumnDef<AugmentedDevice>[] = [
+const columnHelper = createColumnHelper<DataTableFeatures, AugmentedDevice>();
+
+export const columns = columnHelper.columns([
 	{
 		accessorKey: 'image',
 		header: '',
@@ -66,4 +68,4 @@ export const columns: ColumnDef<AugmentedDevice>[] = [
 		accessorKey: 'desiredFirmwareVersion',
 		header: 'Desired Firmware Version'
 	}
-];
+]);

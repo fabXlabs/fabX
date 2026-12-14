@@ -1,10 +1,12 @@
-import type { ColumnDef } from '@tanstack/table-core';
+import { createColumnHelper, renderComponent } from '@tanstack/svelte-table';
+import type { DataTableFeatures } from '#lib/components/DataTableFeatures.ts';
 import type { AugmentedTool } from '#lib/api/model/tool.js';
-import { renderComponent } from '#lib/components/ui/data-table/index.js';
 import QualificationTagList from '#lib/components/QualificationTagList.svelte';
 import ToolImage from './ToolImage.svelte';
 
-export const columns: ColumnDef<AugmentedTool>[] = [
+const columnHelper = createColumnHelper<DataTableFeatures, AugmentedTool>();
+
+export const columns = columnHelper.columns([
 	{
 		accessorKey: 'image',
 		header: '',
@@ -57,4 +59,4 @@ export const columns: ColumnDef<AugmentedTool>[] = [
 			});
 		}
 	}
-];
+]);

@@ -1,18 +1,18 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
-	import DataTable from '#lib/components/ui/DataTable.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
 	import { columns } from './columns';
 	import type { AugmentedUser } from '#lib/api/model/user.js';
 	import { goto } from '$app/navigation';
-	import type { SortingState } from '@tanstack/table-core';
+	import type { ColumnVisibilityState, SortingState } from '@tanstack/svelte-table';
 	import { resolve } from '$app/paths';
 	import AddUserSheet from './AddUserSheet.svelte';
 	import Crumbs from './Crumbs.svelte';
-	import DataTableColumnFilter from '#lib/components/ui/DataTableColumnFilter.svelte';
+	import DataTableColumnFilter from '#lib/components/DataTableColumnFilter.svelte';
 
 	let { data }: PageProps = $props();
 
-	let initialColumnVisibility = {
+	const initialColumnVisibility: ColumnVisibilityState = {
 		wikiName: false,
 		locked: false,
 		notes: false,
@@ -55,14 +55,16 @@
 	{#snippet breadCrumbs()}
 		<Crumbs />
 	{/snippet}
-	{#snippet columnFilterSnippet({ table })}
+	{#snippet columnFilterSnippet({ columnFiltersAtom })}
 		<DataTableColumnFilter
-			column={table.getColumn('memberQualifications')}
+			{columnFiltersAtom}
+			columnId="memberQualifications"
 			title="Qualification"
 			options={qualificationOptions}
 		/>
 		<DataTableColumnFilter
-			column={table.getColumn('instructorQualifications')}
+			{columnFiltersAtom}
+			columnId="instructorQualifications"
 			title="Instructor"
 			options={qualificationOptions}
 		/>

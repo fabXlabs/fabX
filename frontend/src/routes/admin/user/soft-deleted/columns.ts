@@ -1,9 +1,11 @@
-import type { ColumnDef } from '@tanstack/table-core';
+import { createColumnHelper, renderComponent } from '@tanstack/svelte-table';
 import type { User } from '#lib/api/model/user.js';
-import { renderComponent } from '#lib/components/ui/data-table/index.js';
 import DataTableActions from './DataTableActions.svelte';
+import type { DataTableFeatures } from '#lib/components/DataTableFeatures.ts';
 
-export const columns: ColumnDef<User>[] = [
+const columnHelper = createColumnHelper<DataTableFeatures, User>();
+
+export const columns = columnHelper.columns([
 	{
 		accessorKey: 'firstName',
 		header: 'First Name',
@@ -22,6 +24,7 @@ export const columns: ColumnDef<User>[] = [
 		id: 'actions',
 		cell: ({ row }) => {
 			return renderComponent(DataTableActions, { user: row.original });
-		}
+		},
+		enableHiding: false
 	}
-];
+]);

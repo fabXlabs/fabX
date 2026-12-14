@@ -1,19 +1,22 @@
-<script lang="ts" generics="TData, TValue">
+<script lang="ts">
 	// noinspection ES6UnusedImports
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	// noinspection ES6UnusedImports
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { cn } from '#lib/utils.js';
-	import type { Column } from '@tanstack/table-core';
 	import type { Component } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { CheckIcon, CirclePlusIcon } from 'lucide-svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import type { ColumnFiltersState } from '@tanstack/svelte-table';
+	import type { Atom } from '@tanstack/svelte-store';
+	import { useSelector } from '@tanstack/svelte-store';
 
 	interface Props {
-		column: Column<TData, TValue>;
+		columnFiltersAtom: Atom<ColumnFiltersState>;
+		columnId: string;
 		title: string;
 		options: {
 			label: string;
@@ -22,9 +25,34 @@
 		}[];
 	}
 
-	let { column, title, options }: Props = $props();
+	let { columnFiltersAtom, columnId, title, options }: Props = $props();
 
-	const selectedValues = $derived(new SvelteSet(column?.getFilterValue() as string[]));
+	let columnFilters = useSelector(columnFiltersAtom);
+
+	const selectedValues: SvelteSet<string> = $derived.by(() => {
+		const cf = columnFilters.current.find((cf) => cf.id === columnId);
+
+		if (cf) {
+			return new SvelteSet(cf.value as string[]);
+		} else {
+			return new SvelteSet();
+		}
+	});
+
+	function setFilter(values: string[] | undefined) {
+		columnFiltersAtom.set((cf) => {
+			const cfRemoved = cf.filter((cfi) => cfi.id !== columnId);
+
+			if (values) {
+				return cfRemoved.concat({
+					id: columnId,
+					value: values
+				});
+			} else {
+				return cfRemoved;
+			}
+		});
+	}
 </script>
 
 <Popover.Root>
@@ -71,7 +99,7 @@
 									selectedValues.add(option.value);
 								}
 								const filterValues = Array.from(selectedValues);
-								column?.setFilterValue(filterValues.length ? filterValues : undefined);
+								setFilter(filterValues.length ? filterValues : undefined);
 							}}
 						>
 							<div
@@ -94,10 +122,7 @@
 				{#if selectedValues.size > 0}
 					<Command.Separator />
 					<Command.Group>
-						<Command.Item
-							onSelect={() => column?.setFilterValue(undefined)}
-							class="justify-center text-center"
-						>
+						<Command.Item onSelect={() => setFilter(undefined)} class="justify-center text-center">
 							Clear filters
 						</Command.Item>
 					</Command.Group>

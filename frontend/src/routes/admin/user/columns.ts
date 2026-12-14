@@ -1,10 +1,12 @@
-import type { ColumnDef } from '@tanstack/table-core';
-import type { AugmentedUser } from '#lib/api/model/user.js';
-import { renderComponent } from '#lib/components/ui/data-table/index.js';
-import AdminShield from './AdminShield.svelte';
+import { createColumnHelper, renderComponent } from '@tanstack/svelte-table';
+import type { DataTableFeatures } from '#lib/components/DataTableFeatures.ts';
+import type { AugmentedUser } from '#lib/api/model/user.ts';
+import AdminShield from '../user/AdminShield.svelte';
 import QualificationTagList from '#lib/components/QualificationTagList.svelte';
 
-export const columns: ColumnDef<AugmentedUser>[] = [
+const columnHelper = createColumnHelper<DataTableFeatures, AugmentedUser>();
+
+export const columns = columnHelper.columns([
 	{
 		accessorKey: 'isAdmin',
 		header: '',
@@ -63,4 +65,4 @@ export const columns: ColumnDef<AugmentedUser>[] = [
 			);
 		}
 	}
-];
+]);
