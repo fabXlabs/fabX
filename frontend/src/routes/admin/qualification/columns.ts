@@ -1,9 +1,11 @@
-import type { ColumnDef } from '@tanstack/table-core';
-import { renderComponent } from '#lib/components/ui/data-table/index.js';
+import { createColumnHelper, renderComponent } from '@tanstack/svelte-table';
+import type { DataTableFeatures } from '#lib/components/DataTableFeatures.ts';
 import type { Qualification } from '#lib/api/model/qualification.js';
 import QualificationTag from '#lib/components/QualificationTag.svelte';
 
-export const columns: ColumnDef<Qualification>[] = [
+const columnHelper = createColumnHelper<DataTableFeatures, Qualification>();
+
+export const columns = columnHelper.columns([
 	{
 		accessorKey: 'orderNr',
 		header: 'Order Nr.'
@@ -19,4 +21,4 @@ export const columns: ColumnDef<Qualification>[] = [
 		accessorKey: 'description',
 		header: 'Description'
 	}
-];
+]);

@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
-	import DataTable from '#lib/components/ui/DataTable.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
 	import { columns } from './columns';
-	import type { SortingState } from '@tanstack/table-core';
+	import type { ColumnVisibilityState, SortingState } from '@tanstack/svelte-table';
 	import { goto } from '$app/navigation';
 	import type { Qualification } from '#lib/api/model/qualification.js';
 	import Crumbs from './Crumbs.svelte';
 	import AddQualificationSheet from './AddQualificationSheet.svelte';
 
 	let { data }: PageProps = $props();
+
+	const initialColumnVisibility: ColumnVisibilityState = {
+		orderNr: false
+	};
 
 	let initialSortingState: SortingState = [
 		{
@@ -30,7 +34,7 @@
 <DataTable
 	{columns}
 	data={data.qualifications}
-	initialColumnVisibility={{ orderNr: false }}
+	{initialColumnVisibility}
 	{initialSortingState}
 	onRowSelect={rowClick}
 	columnFilterSnippet={null}

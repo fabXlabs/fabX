@@ -1,45 +1,52 @@
-<script lang="ts" generics="TData, TValue">
+<script lang="ts" generics="TData extends RowData">
 	import {
 		type ColumnDef,
-		type ColumnFiltersState,
-		getCoreRowModel,
-		getFilteredRowModel,
-		getSortedRowModel,
+		type RowData,
+		createTable,
+		FlexRender,
 		type SortingState,
-		type VisibilityState
-	} from '@tanstack/table-core';
-	import { createSvelteTable, FlexRender } from '#lib/components/ui/data-table//index.js';
-	import type { Snippet } from 'svelte';
-	// noinspection ES6UnusedImports
+		type ColumnFiltersState,
+		type ColumnVisibilityState
+	} from '@tanstack/svelte-table';
 	import * as Table from '#lib/components/ui/table/index.js';
-	// noinspection ES6UnusedImports
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { features, type DataTableFeatures } from './DataTableFeatures.js';
+	import { createAtom, useSelector } from '@tanstack/svelte-store';
+	import type { Atom } from '@tanstack/svelte-store';
+	import type { Snippet } from 'svelte';
+	import { SlidersHorizontal, XIcon } from 'lucide-svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { SlidersHorizontal, XIcon } from 'lucide-svelte';
 
-	type DataTableProps<TData, TValue> = {
-		columns: ColumnDef<TData, TValue>[];
+	type DataTableProps<TData extends RowData> = {
+		columns: ColumnDef<DataTableFeatures, TData>[];
 		data: TData[];
-		initialColumnVisibility: Record<string, boolean>;
 		initialSortingState: SortingState;
+		initialColumnVisibility?: ColumnVisibilityState | null;
 		onRowSelect?: ((data: TData) => void) | null;
-		breadCrumbs: Snippet | null;
-		/* eslint-disable  @typescript-eslint/no-explicit-any */
-		columnFilterSnippet: Snippet<[{ table: any }]> | null;
+		breadCrumbs?: Snippet | null;
 		addButton?: Snippet | null;
+		columnFilterSnippet?: Snippet<[{ columnFiltersAtom: Atom<ColumnFiltersState> }]> | null;
 	};
 
+	const columnFiltersAtom = createAtom<ColumnFiltersState>([]);
+
+	const columnFilters = useSelector(columnFiltersAtom);
+
+	let isFiltered = $derived(columnFilters.current.length > 0);
+
+	const globalFilterAtom = createAtom<string>('');
+
 	let {
-		data,
 		columns,
-		initialColumnVisibility,
+		data,
 		initialSortingState,
+		initialColumnVisibility,
 		onRowSelect = null,
 		breadCrumbs = null,
-		columnFilterSnippet = null,
-		addButton = null
-	}: DataTableProps<TData, TValue> = $props();
+		addButton = null,
+		columnFilterSnippet = null
+	}: DataTableProps<TData> = $props();
 
 	let rowCursor = $derived.by(() => {
 		if (onRowSelect) {
@@ -49,66 +56,22 @@
 		}
 	});
 
-	let columnVisibility = $state<VisibilityState>(initialColumnVisibility);
-	/* eslint-disable  @typescript-eslint/no-explicit-any */
-	let globalFilter = $state<any>([]);
-	let columnFilters = $state<ColumnFiltersState>([]);
-	let sorting = $state<SortingState>(initialSortingState);
-
-	const table = createSvelteTable({
+	const table = createTable({
+		features,
 		get data() {
 			return data;
 		},
 		columns,
-		getCoreRowModel: getCoreRowModel(),
-		getFilteredRowModel: getFilteredRowModel(),
-		getSortedRowModel: getSortedRowModel(),
-		onColumnVisibilityChange: (updater) => {
-			if (typeof updater === 'function') {
-				columnVisibility = updater(columnVisibility);
-			} else {
-				columnVisibility = updater;
-			}
+		initialState: {
+			sorting: initialSortingState,
+			columnVisibility: initialColumnVisibility || {}
 		},
-		onGlobalFilterChange: (updater) => {
-			if (typeof updater === 'function') {
-				globalFilter = updater(globalFilter);
-			} else {
-				globalFilter = updater;
-			}
-		},
-		onColumnFiltersChange: (updater) => {
-			if (typeof updater === 'function') {
-				columnFilters = updater(columnFilters);
-			} else {
-				columnFilters = updater;
-			}
-		},
-		onSortingChange: (updater) => {
-			if (typeof updater === 'function') {
-				sorting = updater(globalFilter);
-			} else {
-				sorting = updater;
-			}
-		},
-		state: {
-			get columnVisibility() {
-				return columnVisibility;
-			},
-			get globalFilter() {
-				return globalFilter;
-			},
-			get columnFilters() {
-				return columnFilters;
-			},
-			get sorting() {
-				return sorting;
-			}
+		atoms: {
+			columnFilters: columnFiltersAtom,
+			globalFilter: globalFilterAtom
 		},
 		globalFilterFn: 'includesString'
 	});
-
-	let isFiltered = $derived(table.getState().columnFilters.length > 0);
 </script>
 
 {#if breadCrumbs}
@@ -126,16 +89,16 @@
 				placeholder="Search..."
 				value=""
 				onchange={(e) => {
-					table.setGlobalFilter(String(e.currentTarget.value));
+					globalFilterAtom.set(String(e.currentTarget.value));
 				}}
 				oninput={(e) => {
-					table.setGlobalFilter(String(e.currentTarget.value));
+					globalFilterAtom.set(String(e.currentTarget.value));
 				}}
 				class="mr-2 max-w-sm"
 				autocorrect="off"
 			/>
 			{#if columnFilterSnippet}
-				{@render columnFilterSnippet({ table })}
+				{@render columnFilterSnippet({ columnFiltersAtom })}
 				{#if isFiltered}
 					<Button
 						variant="ghost"
@@ -182,12 +145,9 @@
 				{#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
 					<Table.Row>
 						{#each headerGroup.headers as header (header.id)}
-							<Table.Head>
+							<Table.Head colspan={header.colSpan}>
 								{#if !header.isPlaceholder}
-									<FlexRender
-										content={header.column.columnDef.header}
-										context={header.getContext()}
-									/>
+									<FlexRender {header} />
 								{/if}
 							</Table.Head>
 						{/each}
@@ -196,20 +156,16 @@
 			</Table.Header>
 			<Table.Body>
 				{#each table.getRowModel().rows as row (row.id)}
-					<Table.Row
-						data-state={row.getIsSelected() && 'selected'}
-						class={rowCursor}
-						onclick={() => onRowSelect?.(row.original)}
-					>
+					<Table.Row class={rowCursor} onclick={() => onRowSelect?.(row.original)}>
 						{#each row.getVisibleCells() as cell (cell.id)}
 							<Table.Cell>
-								<FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} />
+								<FlexRender {cell} />
 							</Table.Cell>
 						{/each}
 					</Table.Row>
 				{:else}
 					<Table.Row>
-						<Table.Cell colspan={columns.length} class="h-24 text-center">No results</Table.Cell>
+						<Table.Cell colspan={columns.length} class="h-24 text-center">No results.</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>
