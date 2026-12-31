@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { loginBasicAuth, loginWebauthn } from '#lib/api/auth.js';
+	import { loginBasicAuth, loginWebauthn, loginWebauthnConditionally } from '#lib/api/auth.js';
 	// noinspection ES6UnusedImports
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -59,6 +59,16 @@
 				});
 		}
 	}
+
+	if (browser) {
+		loginWebauthnConditionally()
+			.then(() => {
+				gotoRedirectAfterLoginOrSlash();
+			})
+			.catch((e) => {
+				error = e;
+			});
+	}
 </script>
 
 <enhanced:img
@@ -82,7 +92,7 @@
 							type="text"
 							id="username"
 							placeholder="Username"
-							autocomplete="username"
+							autocomplete="username webauthn"
 							required
 						/>
 					</div>

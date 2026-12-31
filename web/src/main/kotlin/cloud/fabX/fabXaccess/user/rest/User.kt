@@ -98,6 +98,26 @@ data class WebauthnIdentityAdditionDetails(
 data class WebauthnLoginDetails(val username: String)
 
 @Serializable
+data class AnonymousWebauthnLoginDetails(val session: String) {
+}
+
+@Serializable
+data class AnonymousWebauthnLoginResponse(
+    val rpId: String,
+    val challenge: ByteArray
+)
+
+@Serializable
+data class AnonymousWebauthnResponseDetails(
+    val session: String,
+    val userId: ByteArray,
+    val credentialId: ByteArray,
+    val authenticatorData: ByteArray,
+    val clientDataJSON: ByteArray,
+    val signature: ByteArray
+)
+
+@Serializable
 data class WebauthnResponseDetails(
     val userId: String,
     val credentialId: ByteArray,

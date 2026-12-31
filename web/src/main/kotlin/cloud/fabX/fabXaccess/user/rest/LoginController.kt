@@ -1,6 +1,11 @@
 package cloud.fabX.fabXaccess.user.rest
 
+import arrow.core.Either
+import arrow.core.flatMap
+import arrow.core.left
+import arrow.core.right
 import cloud.fabX.fabXaccess.common.model.Error
+import cloud.fabX.fabXaccess.common.model.SessionId
 import cloud.fabX.fabXaccess.common.model.UserId
 import cloud.fabX.fabXaccess.common.model.newCorrelationId
 import cloud.fabX.fabXaccess.common.rest.handleError
@@ -24,6 +29,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.toJavaInstant
+import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 
 @OptIn(ExperimentalTime::class)
@@ -70,6 +76,18 @@ class LoginController(
         }
     }
 
+    private fun readUserIdFromBytes(bytes: ByteArray): Either<Error, UserId> {
+        return try {
+            UserId(Uuid.fromByteArray(bytes)).right()
+        } catch (_: IllegalArgumentException) {
+            Error.UserIdInvalid(
+                "UserId is invalid.",
+                bytes.toHexString(),
+                null
+            ).left()
+        }
+    }
+
     val routes: Route.() -> Unit = {
         route("/login") {
             get("") {
@@ -90,6 +108,41 @@ class LoginController(
 
     val routesWebauthn: Route.() -> Unit = {
         route("/webauthn") {
+            post("/get-options") {
+                readBody<AnonymousWebauthnLoginDetails>()
+                    ?.let {
+                        call.respondWithErrorHandler(
+                            webauthnIdentityService.getAuthenticationOptions(SessionId(it.session))
+                                .map { loginDetails ->
+                                    AnonymousWebauthnLoginResponse(
+                                        loginDetails.rpId,
+                                        loginDetails.challenge
+                                    )
+                                }
+                        )
+                    }
+            }
+            post("/verify") {
+                readBody<AnonymousWebauthnResponseDetails>()
+                    ?.let {
+                        readUserIdFromBytes(it.userId)
+                            .flatMap { userId ->
+                                webauthnIdentityService.verify(
+                                    newCorrelationId(),
+                                    SessionId(it.session),
+                                    userId,
+                                    it.credentialId,
+                                    it.authenticatorData,
+                                    it.clientDataJSON,
+                                    it.signature
+                                )
+                            }
+                        .fold(
+                            { call.handleError(it) },
+                            { call.respondWithToken(it) }
+                        )
+                    }
+            }
             post("/login") {
                 readBody<WebauthnLoginDetails>()
                     ?.let {
@@ -119,7 +172,7 @@ class LoginController(
                             it.signature
                         ).fold(
                             { call.handleError(it) },
-                            { call.respondWithToken(userId) }
+                            { call.respondWithToken(it) }
                         )
                     }
             }

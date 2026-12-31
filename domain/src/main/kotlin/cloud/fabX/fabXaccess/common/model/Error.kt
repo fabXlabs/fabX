@@ -370,6 +370,12 @@ sealed class Error(
         val userId: UserId,
         override val correlationId: CorrelationId? = null
     ) : Error(message, mapOf("userId" to userId.serialize()), correlationId = correlationId)
+
+    data class AnonymousChallengeNotFound(
+        override val message: String,
+        val sessionId: SessionId,
+        override val correlationId: CorrelationId? = null
+    ) : Error(message, mapOf("sessionId" to sessionId.serialize()), correlationId = correlationId)
 }
 
 fun ToolNotFound.toReferencedToolNotFound(correlationId: CorrelationId): ReferencedToolNotFound {

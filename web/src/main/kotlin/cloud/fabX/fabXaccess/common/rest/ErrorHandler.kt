@@ -102,6 +102,7 @@ internal suspend fun ApplicationCall.handleError(error: Error) {
         // webauthn
         is Error.WebauthnError -> HttpStatusCode.UnprocessableEntity
         is Error.ChallengeNotFound -> HttpStatusCode.Unauthorized
+        is Error.AnonymousChallengeNotFound -> HttpStatusCode.Unauthorized
     }
 
     if (statusCode == HttpStatusCode.Unauthorized) {

@@ -10,9 +10,11 @@ import cloud.fabX.fabXaccess.common.application.toHex
 import cloud.fabX.fabXaccess.common.model.CorrelationId
 import cloud.fabX.fabXaccess.common.model.Error
 import cloud.fabX.fabXaccess.common.model.Logger
+import cloud.fabX.fabXaccess.common.model.SessionId
 import cloud.fabX.fabXaccess.common.model.UserId
 import cloud.fabX.fabXaccess.user.model.GettingUserById
 import cloud.fabX.fabXaccess.user.model.GettingUserByUsername
+import cloud.fabX.fabXaccess.user.model.User
 import cloud.fabX.fabXaccess.user.model.WebauthnIdentity
 import cloud.fabX.fabXaccess.user.model.WebauthnRepository
 import cloud.fabX.fabXaccess.user.model.WebauthnService
@@ -60,6 +62,12 @@ class WebauthnIdentityService(
     // expectations
     private val userVerificationRequired = false
     private val userPresenceRequired = true
+
+    suspend fun getNewChallenge(sessionId: SessionId): Either<Error, ByteArray> {
+        val challenge = DefaultChallenge()
+        webauthnRepository.storeChallenge(sessionId, challenge.value)
+        return challenge.value.right()
+    }
 
     suspend fun getNewChallenge(userId: UserId): Either<Error, ByteArray> {
         val challenge = DefaultChallenge()
@@ -113,6 +121,16 @@ class WebauthnIdentityService(
         return authenticator.right()
     }
 
+    suspend fun getAuthenticationOptions(sessionId: SessionId): Either<Error, AnonymousWebauthnLoginDetails> {
+        return getNewChallenge(sessionId)
+            .map { challenge ->
+                AnonymousWebauthnLoginDetails(
+                    rpId,
+                    challenge
+                )
+            }
+    }
+
     suspend fun getLoginUserDetails(username: String): Either<Error, WebauthnLoginUserDetails> {
         return gettingUserByUsername.getByUsername(username)
             .flatMap { user ->
@@ -130,6 +148,37 @@ class WebauthnIdentityService(
             }
     }
 
+    suspend fun verify(
+        correlationId: CorrelationId,
+        sessionId: SessionId,
+        userId: UserId,
+        credentialId: ByteArray,
+        authenticatorData: ByteArray,
+        clientDataJSON: ByteArray,
+        signature: ByteArray
+    ): Either<Error, UserId> {
+        return webauthnRepository.getChallenge(sessionId)
+            .map { DefaultChallenge(it) }
+            .flatMap { challenge ->
+                gettingUserById.getUserById(userId)
+                    .flatMap { user ->
+                        findUserCredential(user, credentialId, correlationId)
+                            .flatMap { identity ->
+                                verifySignature(
+                                    correlationId,
+                                    user,
+                                    challenge,
+                                    identity,
+                                    credentialId,
+                                    authenticatorData,
+                                    clientDataJSON,
+                                    signature
+                                )
+                            }
+                    }
+            }
+    }
+
     suspend fun parseAndValidateAuthentication(
         correlationId: CorrelationId,
         userId: UserId,
@@ -139,56 +188,89 @@ class WebauthnIdentityService(
         signature: ByteArray
     ): Either<Error, UserId> {
         return gettingUserById.getUserById(userId).flatMap { user ->
-            user.identities.filterIsInstance<WebauthnIdentity>()
-                .firstOrNull { it.authenticator.attestedCredentialData.credentialId.contentEquals(credentialId) }
-                .toOption()
-                .toEither {
-                    Error.UserIdentityNotFound(
-                        "Not able to find identity with credential id \"${credentialId.toHex()}\".",
-                        mapOf("credentialId" to credentialId.toHex()),
-                        correlationId
-                    )
-                }
+            findUserCredential(user, credentialId, correlationId)
                 .flatMap { identity ->
                     getChallenge(userId)
                         .map { DefaultChallenge(it) }
                         .flatMap { challenge ->
-                            val authenticator = identity.authenticator
-
-                            val authenticationRequest = AuthenticationRequest(
+                            verifySignature(
+                                correlationId,
+                                user,
+                                challenge,
+                                identity,
                                 credentialId,
                                 authenticatorData,
                                 clientDataJSON,
                                 signature
                             )
-
-                            val serverProperty = ServerProperty(originObj, rpId, challenge, null)
-
-                            val authenticationParameters = AuthenticationParameters(
-                                serverProperty,
-                                authenticator,
-                                listOf(credentialId),
-                                userVerificationRequired,
-                                userPresenceRequired
-                            )
-
-                            val authenticationData = webauthnManager.parse(authenticationRequest)
-
-                            try {
-                                webauthnManager.validate(authenticationData, authenticationParameters)
-
-                                val counter = authenticationData.authenticatorData?.signCount
-                                log.debug("new counter value: $counter")
-
-                                user.id.right()
-                            } catch (e: VerificationException) {
-                                Error.NotAuthenticated("Invalid authentication.", correlationId).left()
-                            }
                         }
                 }
         }
     }
+
+    private fun verifySignature(
+        correlationId: CorrelationId,
+        user: User,
+        challenge: DefaultChallenge,
+        identity: WebauthnIdentity,
+        credentialId: ByteArray,
+        authenticatorData: ByteArray,
+        clientDataJSON: ByteArray,
+        signature: ByteArray
+    ): Either<Error.NotAuthenticated, UserId> {
+        val authenticator = identity.authenticator
+
+        val authenticationRequest = AuthenticationRequest(
+            credentialId,
+            authenticatorData,
+            clientDataJSON,
+            signature
+        )
+
+        val serverProperty = ServerProperty(originObj, rpId, challenge, null)
+
+        val authenticationParameters = AuthenticationParameters(
+            serverProperty,
+            authenticator,
+            listOf(credentialId),
+            userVerificationRequired,
+            userPresenceRequired
+        )
+
+        val authenticationData = webauthnManager.parse(authenticationRequest)
+
+        return try {
+            webauthnManager.verify(authenticationData, authenticationParameters)
+
+            val counter = authenticationData.authenticatorData?.signCount
+            log.debug("new counter value: $counter")
+
+            user.id.right()
+        } catch (e: VerificationException) {
+            Error.NotAuthenticated("Invalid authentication.", correlationId).left()
+        }
+    }
+
+    private fun findUserCredential(
+        user: User,
+        credentialId: ByteArray,
+        correlationId: CorrelationId
+    ): Either<Error.UserIdentityNotFound, WebauthnIdentity> = user.identities.filterIsInstance<WebauthnIdentity>()
+        .firstOrNull { it.authenticator.attestedCredentialData.credentialId.contentEquals(credentialId) }
+        .toOption()
+        .toEither {
+            Error.UserIdentityNotFound(
+                "Not able to find identity with credential id \"${credentialId.toHex()}\".",
+                mapOf("credentialId" to credentialId.toHex()),
+                correlationId
+            )
+        }
 }
+
+data class AnonymousWebauthnLoginDetails(
+    val rpId: String,
+    val challenge: ByteArray
+)
 
 data class WebauthnLoginUserDetails(
     val userId: UserId,
